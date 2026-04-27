@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Flappy Kiro</title>
+  <style>
+    body { margin: 0; background: #2a3a4a; overflow: hidden; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+  <script>
+    // ─── CONFIG (loaded from game-config.json) ───────────────────────────────
+    let CONFIG = null;
+
+    // ─── GameState ────────────────────────────────────────────────────────────
+    const GameState = {
+      state: 'LOADING',       // 'LOADING' | 'START' | 'PLAYING' | 'GAME_OVER'
+      loadError: null,        // string | null
+
+      ghosty: {
+        x: 80,
+        y: 0,
+        vy: 0,
+        width: 0,             // set after CONFIG loads
+        height: 0,            // set after CONFIG loads
+      },
+
+      canvas: {
+        width: 0,
+        height: 0,
+        groundY: 0,
+      },
+
+      timers: {
+        pipeTimer: 0,
+        cloudTimer: 0,
+      },
+
+      prevTimestamp: null,
+    };
+
+    // ─── Canvas setup ─────────────────────────────────────────────────────────
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Cache dimensions — never read canvas.width / canvas.height in the loop
+    let canvasW, canvasH, groundY;
+
+    function initCanvas() {
+      canvas.width  = window.innerWidth;
+      canvas.height = window.innerHeight;
+      canvasW = canvas.width;
+      canvasH = canvas.height;
+      groundY = canvasH - CONFIG.ui.scoreBarHeight;
+
+      GameState.canvas.width  = canvasW;
+      GameState.canvas.height = canvasH;
+      GameState.canvas.groundY = groundY;
+
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+    }
+
+    // ─── Asset_Loader ─────────────────────────────────────────────────────────
+    const Asset_Loader = {
+      ghostyImage:   null,  // HTMLImageElement
+      jumpSound:     null,  // HTMLAudioElement | null
+      gameOverSound: null,  // HTMLAudioElement | null
+
+      load() {
+        const imgPromise = new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload  = () => { Asset_Loader.ghostyImage = img; resolve(); };
+          img.onerror = () => reject(new Error('assets/ghosty.png'));
+          img.src = 'assets/ghosty.png';
+        });
+
+        const jumpPromise = new Promise((resolve) => {
+          const audio = new Audio();
+          audio.oncanplaythrough = () => { Asset_Loader.jumpSound = audio; resolve(); };
+          audio.onerror = () => {
+            console.warn('Warning: could not load assets/jump.wav — audio disabled');
+            Asset_Loader.jumpSound = null;
+            resolve();
+          };
+          audio.src = 'assets/jump.wav';
+          // Trigger load
+          audio.load();
+        });
+
+        const gameOverPromise = new Promise((resolve) => {
+          const audio = new Audio();
+          audio.oncanplaythrough = () => { Asset_Loader.gameOverSound = audio; resolve(); };
+          audio.onerror = () => {
+            console.warn('Warning: could not load assets/game_over.wav — audio disabled');
+            Asset_Loader.gameOverSound = null;
+            resolve();
+          };
+          audio.src = 'assets/game_over.wav';
+          audio.load();
+        });
+
+        return Promise.allSettled([imgPromise, jumpPromise, gameOverPromise])
+          .then((results) => {
+            const imgResult = results[0];
+            if (imgResult.status === 'rejected') {
+              GameState.loadError = 'Failed to load: ' + imgResult.reason.message;
+              throw new Error(GameState.loadError);
+            }
+            // Audio failures are non-fatal — already handled above with null
+          });
+      },
+    };
+
+    // ─── playSound helper ─────────────────────────────────────────────────────
+    function playSound(sound) {
+      if (!sound) return;
+      sound.currentTime = 0;
+      sound.play().catch(() => {});
+    }
+
+    // ─── ObstaclePool ─────────────────────────────────────────────────────────
+    const ObstaclePool = {
+      // Pre-allocate 10 pipe objects
+      pipes: Array.from({ length: 10 }, () => ({
+        active:     false,
+        x:          0,
+        gapTop:     0,
+        gapBottom:  0,
+        width:      0,
+        scored:     false,
+      })),
+
+      // Pre-allocate 8 cloud objects
+      clouds: Array.from({ length: 8 }, () => ({
+        active: false,
+        x:      0,
+        y:      0,
+        width:  0,
+        height: 0,
+      })),
+
+      acquirePipe() {
+        for (let i = 0; i < this.pipes.length; i++) {
+          if (!this.pipes[i].active) {
+            this.pipes[i].active = true;
+            return this.pipes[i];
+          }
+        }
+        return null; // pool exhausted (should not happen with pool size 10)
+      },
+
+      releasePipe(p) {
+        p.active = false;
+      },
+
+      acquireCloud() {
+        for (let i = 0; i < this.clouds.length; i++) {
+          if (!this.clouds[i].active) {
+            this.clouds[i].active = true;
+            return this.clouds[i];
+          }
+        }
+        return null; // pool exhausted (should not happen with pool size 8)
+      },
+
+      releaseCloud(c) {
+        c.active = false;
+      },
+    };
+
+    // ─── AABB collision helper ────────────────────────────────────────────────
+    function overlaps(a, b) {
+      return a.x < b.x + b.width  &&
+             a.x + a.width > b.x  &&
+             a.y < b.y + b.height &&
+             a.y + a.height > b.y;
+    }
+
+    // ─── Scratch rects for collision (pre-allocated, reused each frame) ─────────
+    const _ghostyBox  = { x: 0, y: 0, width: 0, height: 0 };
+    const _pipeTopBox = { x: 0, y: 0, width: 0, height: 0 };
+    const _pipeBotBox = { x: 0, y: 0, width: 0, height: 0 };
+
+    // ─── Physics_Engine ───────────────────────────────────────────────────────
+    const Physics_Engine = {
+      update(delta) {
+        // Skip if delta is non-positive
+        if (delta <= 0) return;
+        // Clamp large delta to prevent tunneling
+        if (delta > 0.1) delta = 0.1;
+
+        const ghosty  = GameState.ghosty;
+        const timers  = GameState.timers;
+        const gY      = GameState.canvas.groundY;
+        const cW      = GameState.canvas.width;
+
+        // ── Ghosty vertical physics ──────────────────────────────────────────
+        ghosty.vy += CONFIG.physics.gravity * delta;
+        if (ghosty.vy > CONFIG.physics.terminalVelocity) {
+          ghosty.vy = CONFIG.physics.terminalVelocity;
+        }
+        ghosty.y += ghosty.vy * delta;
+        if (ghosty.y < 0) ghosty.y = 0;
+        const maxY = gY - CONFIG.ghosty.height;
+        if (ghosty.y > maxY) ghosty.y = maxY;
+
+        // ── Move pipes ───────────────────────────────────────────────────────
+        const pipes = ObstaclePool.pipes;
+        for (let i = 0; i < pipes.length; i++) {
+          if (!pipes[i].active) continue;
+          pipes[i].x -= CONFIG.walls.speed * delta;
+        }
+
+        // ── Move clouds ──────────────────────────────────────────────────────
+        const clouds = ObstaclePool.clouds;
+        for (let i = 0; i < clouds.length; i++) {
+          if (!clouds[i].active) continue;
+          clouds[i].x -= CONFIG.walls.speed * delta;
+        }
+
+        // ── Pipe timer / spawn ───────────────────────────────────────────────
+        timers.pipeTimer += delta;
+        const pipeInterval = CONFIG.walls.spacing / CONFIG.walls.speed;
+        if (timers.pipeTimer >= pipeInterval) {
+          timers.pipeTimer = 0;
+          const pipe = ObstaclePool.acquirePipe();
+          if (pipe) {
+            const gapSize = CONFIG.walls.gapSize;
+            const gapHalf = gapSize / 2;
+            const minMargin = 60;
+            const gapCenter = minMargin + gapHalf +
+              Math.random() * (gY - minMargin - gapHalf - (minMargin + gapHalf));
+            pipe.x         = cW;
+            pipe.gapTop    = gapCenter - gapHalf;
+            pipe.gapBottom = gapCenter + gapHalf;
+            pipe.width     = CONFIG.walls.width;
+            pipe.scored    = false;
+          }
+        }
+
+        // ── Cloud timer / spawn ──────────────────────────────────────────────
+        timers.cloudTimer -= delta;
+        if (timers.cloudTimer <= 0) {
+          const cloud = ObstaclePool.acquireCloud();
+          if (cloud) {
+            cloud.width  = 60 + Math.random() * 60;   // 60–120
+            cloud.height = 40 + Math.random() * 30;   // 40–70
+            cloud.x      = cW;
+            cloud.y      = Math.random() * (gY - cloud.height);
+          }
+          timers.cloudTimer = CONFIG.clouds.intervalMin +
+            Math.random() * (CONFIG.clouds.intervalMax - CONFIG.clouds.intervalMin);
+        }
+
+        // ── Release off-screen pipes ─────────────────────────────────────────
+        for (let i = 0; i < pipes.length; i++) {
+          if (!pipes[i].active) continue;
+          if (pipes[i].x + CONFIG.walls.width <= 0) {
+            ObstaclePool.releasePipe(pipes[i]);
+          }
+        }
+
+        // ── Release off-screen clouds ────────────────────────────────────────
+        for (let i = 0; i < clouds.length; i++) {
+          if (!clouds[i].active) continue;
+          if (clouds[i].x + clouds[i].width <= 0) {
+            ObstaclePool.releaseCloud(clouds[i]);
+          }
+        }
+
+        // ── Collision detection ──────────────────────────────────────────────
+        // Reuse pre-allocated scratch rects — no allocations in the loop
+        _ghostyBox.x      = ghosty.x + 4;
+        _ghostyBox.y      = ghosty.y + 4;
+        _ghostyBox.width  = ghosty.width  - 8;
+        _ghostyBox.height = ghosty.height - 8;
+
+        // Pipes
+        for (let i = 0; i < pipes.length; i++) {
+          if (!pipes[i].active) continue;
+          const p = pipes[i];
+          // Top pipe rect
+          _pipeTopBox.x = p.x; _pipeTopBox.y = 0;
+          _pipeTopBox.width = p.width; _pipeTopBox.height = p.gapTop;
+          if (overlaps(_ghostyBox, _pipeTopBox)) {
+            Physics_Engine._triggerGameOver();
+            return;
+          }
+          // Bottom pipe rect
+          _pipeBotBox.x = p.x; _pipeBotBox.y = p.gapBottom;
+          _pipeBotBox.width = p.width; _pipeBotBox.height = gY - p.gapBottom;
+          if (overlaps(_ghostyBox, _pipeBotBox)) {
+            Physics_Engine._triggerGameOver();
+            return;
+          }
+        }
+
+        // Clouds
+        for (let i = 0; i < clouds.length; i++) {
+          if (!clouds[i].active) continue;
+          if (overlaps(_ghostyBox, clouds[i])) {
+            Physics_Engine._triggerGameOver();
+            return;
+          }
+        }
+
+        // Ground collision
+        if (ghosty.y + ghosty.height >= gY) {
+          Physics_Engine._triggerGameOver();
+          return;
+        }
+      },
+
+      applyFlap() {
+        GameState.ghosty.vy = CONFIG.physics.jumpVelocity;
+      },
+
+      _triggerGameOver() {
+        GameState.state = 'GAME_OVER';
+        GameState.gameOverTriggered = true;
+      },
+    };
+
+    // ─── Score_Manager ────────────────────────────────────────────────────────────
+    const Score_Manager = {
+      score:     0,
+      highScore: 0,
+
+      init() {
+        try {
+          const stored = localStorage.getItem('flappyKiroHigh');
+          this.highScore = stored !== null ? parseInt(stored, 10) : 0;
+          if (isNaN(this.highScore)) this.highScore = 0;
+        } catch (e) {
+          this.highScore = 0;
+        }
+      },
+
+      update() {
+        const pipes = ObstaclePool.pipes;
+        const ghostyX = GameState.ghosty.x;
+        for (let i = 0; i < pipes.length; i++) {
+          if (!pipes[i].active) continue;
+          if (!pipes[i].scored && ghostyX > pipes[i].x + pipes[i].width) {
+            this.score += 1;
+            pipes[i].scored = true;
+            if (this.score > this.highScore) {
+              this.highScore = this.score;
+              this.persist();
+            }
+          }
+        }
+      },
+
+      reset() {
+        this.score = 0;
+      },
+
+      persist() {
+        try {
+          localStorage.setItem('flappyKiroHigh', this.highScore);
+        } catch (e) {
+          // silent — private browsing or storage blocked
+        }
+      },
+    };
+
+    // ─── Input_Handler ────────────────────────────────────────────────────────────
+    const Input_Handler = {
+      init() {
+        function onInput() {
+          if (GameState.state === 'START' || GameState.state === 'GAME_OVER') {
+            // Reset all active obstacles back to pool
+            const pipes = ObstaclePool.pipes;
+            for (let i = 0; i < pipes.length; i++) {
+              if (pipes[i].active) ObstaclePool.releasePipe(pipes[i]);
+            }
+            const clouds = ObstaclePool.clouds;
+            for (let i = 0; i < clouds.length; i++) {
+              if (clouds[i].active) ObstaclePool.releaseCloud(clouds[i]);
+            }
+            // Reset timers
+            GameState.timers.pipeTimer = 0;
+            GameState.timers.cloudTimer = CONFIG.clouds.intervalMin +
+              Math.random() * (CONFIG.clouds.intervalMax - CONFIG.clouds.intervalMin);
+            // Reset ghosty
+            GameState.ghosty.y  = groundY / 2 - CONFIG.ghosty.height / 2;
+            GameState.ghosty.vy = 0;
+            // Reset score
+            Score_Manager.reset();
+            // Transition to playing
+            GameState.state = 'PLAYING';
+          } else if (GameState.state === 'PLAYING') {
+            Physics_Engine.applyFlap();
+            playSound(Asset_Loader.jumpSound);
+          }
+        }
+
+        function onKeyDown(e) {
+          if (e.code === 'Space') {
+            e.preventDefault();
+            onInput();
+          }
+        }
+
+        function onMouseDown(e) {
+          e.preventDefault();
+          onInput();
+        }
+
+        function onTouchStart(e) {
+          e.preventDefault();
+          onInput();
+        }
+
+        document.addEventListener('keydown', onKeyDown);
+        canvas.addEventListener('mousedown', onMouseDown);
+        canvas.addEventListener('touchstart', onTouchStart, { passive: false });
+      },
+    };
+
+    // ─── Boot ─────────────────────────────────────────────────────────────────
+    async function boot() {
+      // Load CONFIG from game-config.json
+      try {
+        const response = await fetch('game-config.json');
+        CONFIG = await response.json();
+      } catch (err) {
+        // Render a minimal error if config fails
+        canvas.width  = window.innerWidth;
+        canvas.height = window.innerHeight;
+        const c = canvas.getContext('2d');
+        c.fillStyle = '#2a3a4a';
+        c.fillRect(0, 0, canvas.width, canvas.height);
+        c.fillStyle = '#ff6b6b';
+        c.font = 'bold 24px monospace';
+        c.textAlign = 'center';
+        c.fillText('Failed to load: game-config.json', canvas.width / 2, canvas.height / 2);
+        return;
+      }
+
+      // Set canvas dimensions now that CONFIG is available
+      initCanvas();
+
+      // Set ghosty dimensions from CONFIG
+      GameState.ghosty.width  = CONFIG.ghosty.width;
+      GameState.ghosty.height = CONFIG.ghosty.height;
+      GameState.ghosty.y      = groundY / 2 - CONFIG.ghosty.height / 2;
+
+      // Initialise cloud timer to a random first interval
+      GameState.timers.cloudTimer = CONFIG.clouds.intervalMin +
+        Math.random() * (CONFIG.clouds.intervalMax - CONFIG.clouds.intervalMin);
+
+      // Show loading state while assets load
+      ctx.fillStyle = '#2a3a4a';
+      ctx.fillRect(0, 0, canvasW, canvasH);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 20px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('Loading…', canvasW / 2, canvasH / 2);
+
+      // Load assets
+      try {
+        await Asset_Loader.load();
+      } catch (err) {
+        // loadError already set inside Asset_Loader.load()
+        ctx.fillStyle = '#2a3a4a';
+        ctx.fillRect(0, 0, canvasW, canvasH);
+        ctx.fillStyle = '#ff6b6b';
+        ctx.font = 'bold 20px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(GameState.loadError, canvasW / 2, canvasH / 2);
+        return;
+      }
+
+      // Assets loaded — hand off to game components (added in later tasks)
+      GameState.state = 'START';
+
+      // Placeholder: draw a simple start screen until Renderer is implemented
+      ctx.fillStyle = '#b8dce8';
+      ctx.fillRect(0, 0, canvasW, canvasH);
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.fillRect(0, 0, canvasW, canvasH);
+      ctx.fillStyle = '#ffe066';
+      ctx.font = 'bold 48px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('FLAPPY KIRO', canvasW / 2, canvasH / 2 - 16);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '20px monospace';
+      ctx.fillText('Press Space, click, or tap to start', canvasW / 2, canvasH / 2 + 32);
+    }
+
+    boot();
+  </script>
+</body>
+</html>

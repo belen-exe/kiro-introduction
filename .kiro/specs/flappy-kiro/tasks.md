@@ -6,28 +6,28 @@ Implement Flappy Kiro as a single `index.html` file with inline vanilla JavaScri
 
 ## Tasks
 
-- [ ] 1. Scaffold `index.html` with canvas, CONFIG, and GameState
+- [x] 1. Scaffold `index.html` with canvas, CONFIG, and GameState
   - Create `index.html` with a single `<canvas>` element and an inline `<script>` block
   - Define the `CONFIG` object with all tunable constants (GRAVITY_CONSTANT, FLAP_VELOCITY, TERMINAL_VELOCITY, SCROLL_SPEED, PIPE_WIDTH, PIPE_GAP, PIPE_INTERVAL, CLOUD_INTERVAL_MIN, CLOUD_INTERVAL_MAX, GHOSTY_WIDTH, GHOSTY_HEIGHT, SCORE_BAR_HEIGHT)
   - Define the `GameState` object with all fields (state, loadError, ghosty, pipes, clouds, canvas, timers, prevTimestamp)
   - Set canvas dimensions to fill the viewport; cache `canvasW`, `canvasH`, `groundY` as local constants (do not read `canvas.width`/`canvas.height` in the loop)
   - _Requirements: 1.3, 2.1, 2.2, 11.1, 11.2, 11.3_
 
-- [ ] 2. Implement Asset_Loader
-  - [ ] 2.1 Implement `Asset_Loader.load()` using `Promise.allSettled`
+- [x] 2. Implement Asset_Loader
+  - [x] 2.1 Implement `Asset_Loader.load()` using `Promise.allSettled`
     - Load `assets/ghosty.png` as an `HTMLImageElement`; on failure set `GameState.loadError` and transition to error display
     - Load `assets/jump.wav` and `assets/game_over.wav` as `HTMLAudioElement`; on failure log a warning but do not block gameplay
     - Expose `.ghostyImage`, `.jumpSound`, `.gameOverSound` on the object
     - _Requirements: 1.1, 1.2_
 
-- [ ] 3. Implement ObstaclePool and core data structures
-  - [ ] 3.1 Implement `ObstaclePool` with pre-allocated pipe and cloud arrays
+- [x] 3. Implement ObstaclePool and core data structures
+  - [x] 3.1 Implement `ObstaclePool` with pre-allocated pipe and cloud arrays
     - Pre-allocate 10 pipe objects `{ active, x, gapTop, gapBottom, width, scored }` and 8 cloud objects `{ active, x, y, width, height }`
     - Implement `acquirePipe()`, `releasePipe(p)`, `acquireCloud()`, `releaseCloud(c)`
     - _Requirements: 4.1, 5.1_
 
-- [ ] 4. Implement Physics_Engine
-  - [ ] 4.1 Implement `Physics_Engine.update(delta)`
+- [-] 4. Implement Physics_Engine
+  - [x] 4.1 Implement `Physics_Engine.update(delta)`
     - Skip update if `delta <= 0`; clamp `delta` to `0.1` if `delta > 0.1`
     - Apply `CONFIG.GRAVITY_CONSTANT * delta` to `ghosty.vy`; clamp to `CONFIG.TERMINAL_VELOCITY`
     - Update `ghosty.y += ghosty.vy * delta`; clamp `ghosty.y` to `[0, groundY - CONFIG.GHOSTY_HEIGHT]`
@@ -38,7 +38,7 @@ Implement Flappy Kiro as a single `index.html` file with inline vanilla JavaScri
     - Check ground collision (`ghosty.y + ghosty.height >= groundY`); on hit, trigger game-over
     - _Requirements: 3.1, 3.4, 3.5, 3.6, 4.1, 4.2, 4.5, 4.6, 5.1, 5.2, 5.4, 5.5, 6.1, 6.2, 6.3, 11.4, 11.5, 11.6_
 
-  - [ ]* 4.2 Write property test — Property 1: Gravity velocity update
+  - [x] 4.2 Write property test — Property 1: Gravity velocity update
     - **Property 1: Gravity increases downward velocity proportionally to delta time**
     - Use `fc.float` for `vy` and `fc.float({ min: 0.001, max: 0.1 })` for `dt`
     - Assert `newVy === vy + CONFIG.GRAVITY_CONSTANT * dt` (pre-clamp)
@@ -92,8 +92,8 @@ Implement Flappy Kiro as a single `index.html` file with inline vanilla JavaScri
     - `// Feature: flappy-kiro, Property 10`
     - **Validates: Requirements 6.3**
 
-- [ ] 5. Implement AABB collision helper
-  - [ ] 5.1 Implement `overlaps(a, b)` function
+- [x] 5. Implement AABB collision helper
+  - [x] 5.1 Implement `overlaps(a, b)` function
     - Return `true` iff `a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y`
     - _Requirements: 6.1, 6.2_
 
@@ -103,7 +103,7 @@ Implement Flappy Kiro as a single `index.html` file with inline vanilla JavaScri
     - `// Feature: flappy-kiro, Property 9`
     - **Validates: Requirements 6.1, 6.2**
 
-- [ ] 6. Implement Physics_Engine.applyFlap()
+- [x] 6. Implement Physics_Engine.applyFlap()
   - Set `ghosty.vy = CONFIG.FLAP_VELOCITY` unconditionally (replace, do not add)
   - _Requirements: 3.2, 11.7_
 
@@ -114,11 +114,11 @@ Implement Flappy Kiro as a single `index.html` file with inline vanilla JavaScri
     - `// Feature: flappy-kiro, Property 5`
     - **Validates: Requirements 11.7**
 
-- [ ] 7. Checkpoint — Ensure all physics and collision tests pass
+- [x] 7. Checkpoint — Ensure all physics and collision tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 8. Implement Score_Manager
-  - [ ] 8.1 Implement `Score_Manager.init()`, `update()`, `reset()`, and `persist()`
+- [x] 8. Implement Score_Manager
+  - [x] 8.1 Implement `Score_Manager.init()`, `update()`, `reset()`, and `persist()`
     - `init()`: load `highScore` from `localStorage` key `'flappyKiroHigh'`; default to `0`; wrap in try/catch for private-browsing environments
     - `update()`: for each active pipe where `ghosty.x > pipe.x + pipe.width` and `pipe.scored === false`, increment `score` and set `pipe.scored = true`; if `score > highScore`, update `highScore` and call `persist()`
     - `reset()`: set `score = 0`
@@ -150,20 +150,20 @@ Implement Flappy Kiro as a single `index.html` file with inline vanilla JavaScri
     - `// Feature: flappy-kiro, Property 14`
     - **Validates: Requirements 7.5**
 
-- [ ] 9. Implement Input_Handler
-  - [ ] 9.1 Implement `Input_Handler.init()`
+- [x] 9. Implement Input_Handler
+  - [x] 9.1 Implement `Input_Handler.init()`
     - Attach `keydown` (Space), `mousedown` (canvas), and `touchstart` (canvas) listeners
     - If `state === 'START'` or `'GAME_OVER'`: reset obstacles, reset `Score_Manager`, reset `ghosty` position/velocity, transition to `'PLAYING'`
     - If `state === 'PLAYING'`: call `Physics_Engine.applyFlap()`, restart `Asset_Loader.jumpSound` from beginning
     - _Requirements: 3.2, 3.3, 8.1, 8.2, 8.3, 9.1, 9.3_
 
-- [ ] 10. Implement Renderer
-  - [ ] 10.1 Pre-render offscreen background canvas at init
+- [-] 10. Implement Renderer
+  - [-] 10.1 Pre-render offscreen background canvas at init
     - Create `bgCanvas` matching viewport dimensions
     - Draw off-white fill and faint horizontal ruled lines to `bgCtx` once
     - _Requirements: 2.4, 10.1_
 
-  - [ ] 10.2 Implement `Renderer.draw()`
+  - [-] 10.2 Implement `Renderer.draw()`
     - Blit `bgCanvas` with a single `ctx.drawImage(bgCanvas, 0, 0)`
     - Draw all active pipes in one pass (set green sketch style once, then loop): top pipe rect from `y=0` to `gapTop`, bottom pipe rect from `gapBottom` to `groundY`
     - Draw all active clouds in one pass (set cloud sketch style once, then loop)
@@ -181,7 +181,7 @@ Implement Flappy Kiro as a single `index.html` file with inline vanilla JavaScri
     - `// Feature: flappy-kiro, Property 15`
     - **Validates: Requirements 2.3**
 
-- [ ] 11. Implement the requestAnimationFrame game loop
+- [~] 11. Implement the requestAnimationFrame game loop
   - Compute `delta = (timestamp - prevTimestamp) / 1000`; handle first frame (`prevTimestamp === null`) by skipping physics
   - Clamp `delta` to `0.1` if `delta > 0.1`
   - If `state === 'PLAYING'`: call `Physics_Engine.update(delta)`, then `Score_Manager.update()`
@@ -190,13 +190,13 @@ Implement Flappy Kiro as a single `index.html` file with inline vanilla JavaScri
   - Wire game-over transition: play `gameOverSound` from beginning, set `state = 'GAME_OVER'`
   - _Requirements: 8.4, 9.2, 11.4, 11.5_
 
-- [ ] 12. Wire everything together and boot the game
+- [~] 12. Wire everything together and boot the game
   - Call `Asset_Loader.load()`, then on success: call `Score_Manager.init()`, `Input_Handler.init()`, set `state = 'START'`, call `requestAnimationFrame(loop)`
   - On asset load failure: set `GameState.loadError`, call `Renderer.draw()` once to show error
   - Verify the full state machine: LOADING → START → PLAYING → GAME_OVER → PLAYING
   - _Requirements: 1.1, 1.2, 8.1, 8.2, 8.3_
 
-- [ ] 13. Final checkpoint — Ensure all tests pass
+- [~] 13. Final checkpoint — Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
 ## Notes

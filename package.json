@@ -1,0 +1,11 @@
+{
+  "name": "flappy-kiro",
+  "version": "1.0.0",
+  "description": "Flappy Kiro game tests",
+  "scripts": {
+    "test": "node tests/physics.test.js"
+  },
+  "dependencies": {
+    "fast-check": "^3.0.0"
+  }
+}
