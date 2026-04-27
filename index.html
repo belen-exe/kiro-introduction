@@ -12,8 +12,32 @@
 <body>
   <canvas id="gameCanvas"></canvas>
   <script>
-    // ─── CONFIG (loaded from game-config.json) ───────────────────────────────
-    let CONFIG = null;
+    // ─── CONFIG ───────────────────────────────────────────────────────────────
+    // Embedded from game-config.json — no fetch needed, works with file://
+    const CONFIG = {
+      physics: {
+        gravity:          800,
+        jumpVelocity:    -300,
+        terminalVelocity: 600,
+      },
+      walls: {
+        speed:   120,
+        gapSize: 140,
+        spacing: 350,
+        width:    60,
+      },
+      clouds: {
+        intervalMin: 2.0,
+        intervalMax: 4.5,
+      },
+      ghosty: {
+        width:  48,
+        height: 48,
+      },
+      ui: {
+        scoreBarHeight: 40,
+      },
+    };
 
     // ─── GameState ────────────────────────────────────────────────────────────
     const GameState = {
@@ -618,28 +642,10 @@
 
     // ─── Boot ─────────────────────────────────────────────────────────────────
     async function boot() {
-      // Load CONFIG from game-config.json
-      try {
-        const response = await fetch('game-config.json');
-        CONFIG = await response.json();
-      } catch (err) {
-        // Render a minimal error if config fails
-        canvas.width  = window.innerWidth;
-        canvas.height = window.innerHeight;
-        const c = canvas.getContext('2d');
-        c.fillStyle = '#2a3a4a';
-        c.fillRect(0, 0, canvas.width, canvas.height);
-        c.fillStyle = '#ff6b6b';
-        c.font = 'bold 24px monospace';
-        c.textAlign = 'center';
-        c.fillText('Failed to load: game-config.json', canvas.width / 2, canvas.height / 2);
-        return;
-      }
-
       // Set canvas dimensions now that CONFIG is available
       initCanvas();
 
-      // Pre-render offscreen background canvas (tasks 10.1)
+      // Pre-render offscreen background canvas
       initBackground();
 
       // Set ghosty dimensions from CONFIG
@@ -651,10 +657,10 @@
       GameState.timers.cloudTimer = CONFIG.clouds.intervalMin +
         Math.random() * (CONFIG.clouds.intervalMax - CONFIG.clouds.intervalMin);
 
-      // Show loading state while assets load
-      ctx.fillStyle = '#2a3a4a';
+      // Show loading indicator while assets load
+      ctx.fillStyle = '#b8dce8';
       ctx.fillRect(0, 0, canvasW, canvasH);
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = '#2a3a4a';
       ctx.font = 'bold 20px monospace';
       ctx.textAlign = 'center';
       ctx.fillText('Loading…', canvasW / 2, canvasH / 2);
