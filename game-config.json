@@ -1,0 +1,24 @@
+{
+  "physics": {
+    "gravity": 800,
+    "jumpVelocity": -300,
+    "terminalVelocity": 600
+  },
+  "walls": {
+    "speed": 120,
+    "gapSize": 140,
+    "spacing": 350,
+    "width": 60
+  },
+  "clouds": {
+    "intervalMin": 2.0,
+    "intervalMax": 4.5
+  },
+  "ghosty": {
+    "width": 48,
+    "height": 48
+  },
+  "ui": {
+    "scoreBarHeight": 40
+  }
+}
