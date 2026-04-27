@@ -26,7 +26,7 @@ Implement Flappy Kiro as a single `index.html` file with inline vanilla JavaScri
     - Implement `acquirePipe()`, `releasePipe(p)`, `acquireCloud()`, `releaseCloud(c)`
     - _Requirements: 4.1, 5.1_
 
-- [-] 4. Implement Physics_Engine
+- [x] 4. Implement Physics_Engine
   - [x] 4.1 Implement `Physics_Engine.update(delta)`
     - Skip update if `delta <= 0`; clamp `delta` to `0.1` if `delta > 0.1`
     - Apply `CONFIG.GRAVITY_CONSTANT * delta` to `ghosty.vy`; clamp to `CONFIG.TERMINAL_VELOCITY`
@@ -157,13 +157,13 @@ Implement Flappy Kiro as a single `index.html` file with inline vanilla JavaScri
     - If `state === 'PLAYING'`: call `Physics_Engine.applyFlap()`, restart `Asset_Loader.jumpSound` from beginning
     - _Requirements: 3.2, 3.3, 8.1, 8.2, 8.3, 9.1, 9.3_
 
-- [-] 10. Implement Renderer
-  - [-] 10.1 Pre-render offscreen background canvas at init
+- [x] 10. Implement Renderer
+  - [x] 10.1 Pre-render offscreen background canvas at init
     - Create `bgCanvas` matching viewport dimensions
     - Draw off-white fill and faint horizontal ruled lines to `bgCtx` once
     - _Requirements: 2.4, 10.1_
 
-  - [-] 10.2 Implement `Renderer.draw()`
+  - [x] 10.2 Implement `Renderer.draw()`
     - Blit `bgCanvas` with a single `ctx.drawImage(bgCanvas, 0, 0)`
     - Draw all active pipes in one pass (set green sketch style once, then loop): top pipe rect from `y=0` to `gapTop`, bottom pipe rect from `gapBottom` to `groundY`
     - Draw all active clouds in one pass (set cloud sketch style once, then loop)
@@ -181,7 +181,7 @@ Implement Flappy Kiro as a single `index.html` file with inline vanilla JavaScri
     - `// Feature: flappy-kiro, Property 15`
     - **Validates: Requirements 2.3**
 
-- [~] 11. Implement the requestAnimationFrame game loop
+- [x] 11. Implement the requestAnimationFrame game loop
   - Compute `delta = (timestamp - prevTimestamp) / 1000`; handle first frame (`prevTimestamp === null`) by skipping physics
   - Clamp `delta` to `0.1` if `delta > 0.1`
   - If `state === 'PLAYING'`: call `Physics_Engine.update(delta)`, then `Score_Manager.update()`
@@ -190,13 +190,13 @@ Implement Flappy Kiro as a single `index.html` file with inline vanilla JavaScri
   - Wire game-over transition: play `gameOverSound` from beginning, set `state = 'GAME_OVER'`
   - _Requirements: 8.4, 9.2, 11.4, 11.5_
 
-- [~] 12. Wire everything together and boot the game
+- [x] 12. Wire everything together and boot the game
   - Call `Asset_Loader.load()`, then on success: call `Score_Manager.init()`, `Input_Handler.init()`, set `state = 'START'`, call `requestAnimationFrame(loop)`
   - On asset load failure: set `GameState.loadError`, call `Renderer.draw()` once to show error
   - Verify the full state machine: LOADING → START → PLAYING → GAME_OVER → PLAYING
   - _Requirements: 1.1, 1.2, 8.1, 8.2, 8.3_
 
-- [~] 13. Final checkpoint — Ensure all tests pass
+- [x] 13. Final checkpoint — Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
 ## Notes

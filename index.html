@@ -423,6 +423,199 @@
       },
     };
 
+    // ─── Renderer ─────────────────────────────────────────────────────────────
+    let bgCanvas = null;
+
+    function initBackground() {
+      bgCanvas = document.createElement('canvas');
+      bgCanvas.width  = canvasW;
+      bgCanvas.height = canvasH;
+      const bgCtx = bgCanvas.getContext('2d');
+
+      // Base fill
+      bgCtx.fillStyle = '#b8dce8';
+      bgCtx.fillRect(0, 0, canvasW, canvasH);
+
+      // Faint horizontal ruled lines every 28px
+      bgCtx.strokeStyle = '#a0c8d8';
+      bgCtx.lineWidth = 0.8;
+      for (let y = 28; y < canvasH; y += 28) {
+        bgCtx.beginPath();
+        bgCtx.moveTo(0, y);
+        bgCtx.lineTo(canvasW, y);
+        bgCtx.stroke();
+      }
+
+      // Subtle vertical sketch marks
+      const markCount = Math.floor(canvasW * canvasH / 8000);
+      for (let i = 0; i < markCount; i++) {
+        const mx = Math.random() * canvasW;
+        const my = Math.random() * canvasH;
+        const len = 10 + Math.random() * 20;
+        const alpha = 0.08 + Math.random() * 0.07;
+        bgCtx.save();
+        bgCtx.globalAlpha = alpha;
+        bgCtx.strokeStyle = '#7aaabb';
+        bgCtx.lineWidth = 0.5;
+        bgCtx.beginPath();
+        bgCtx.moveTo(mx, my);
+        bgCtx.lineTo(mx + (Math.random() - 0.5) * 4, my + len);
+        bgCtx.stroke();
+        bgCtx.restore();
+      }
+    }
+
+    const Renderer = {
+      draw() {
+        const state  = GameState.state;
+        const ghosty = GameState.ghosty;
+        const gY     = GameState.canvas.groundY;
+        const scoreBarH = CONFIG.ui.scoreBarHeight;
+
+        // 1. Background blit
+        ctx.drawImage(bgCanvas, 0, 0);
+
+        // 2. Draw all active pipes
+        const pipes = ObstaclePool.pipes;
+        ctx.setLineDash([4, 2]);
+        for (let i = 0; i < pipes.length; i++) {
+          if (!pipes[i].active) continue;
+          const p = pipes[i];
+          const capW = p.width + 8;
+          const capH = 16;
+          const capX = p.x - 4;
+
+          // Top pipe body
+          ctx.fillStyle = '#4a9e4a';
+          ctx.fillRect(p.x, 0, p.width, p.gapTop);
+          ctx.strokeStyle = '#2d6e2d';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(p.x, 0, p.width, p.gapTop);
+          // Top pipe cap (at bottom of top pipe)
+          ctx.fillStyle = '#3d8c3d';
+          ctx.fillRect(capX, p.gapTop - capH, capW, capH);
+          ctx.strokeRect(capX, p.gapTop - capH, capW, capH);
+
+          // Bottom pipe body
+          ctx.fillStyle = '#4a9e4a';
+          ctx.fillRect(p.x, p.gapBottom, p.width, gY - p.gapBottom);
+          ctx.strokeStyle = '#2d6e2d';
+          ctx.strokeRect(p.x, p.gapBottom, p.width, gY - p.gapBottom);
+          // Bottom pipe cap (at top of bottom pipe)
+          ctx.fillStyle = '#3d8c3d';
+          ctx.fillRect(capX, p.gapBottom, capW, capH);
+          ctx.strokeRect(capX, p.gapBottom, capW, capH);
+        }
+        ctx.setLineDash([]);
+
+        // 3. Draw all active clouds
+        const clouds = ObstaclePool.clouds;
+        ctx.shadowBlur = 3;
+        ctx.shadowColor = '#8ab8cc';
+        ctx.strokeStyle = '#8ab8cc';
+        ctx.lineWidth = 1.5;
+        for (let i = 0; i < clouds.length; i++) {
+          if (!clouds[i].active) continue;
+          const c = clouds[i];
+          ctx.fillStyle = '#dff0f8';
+          ctx.beginPath();
+          if (ctx.roundRect) {
+            ctx.roundRect(c.x, c.y, c.width, c.height, 10);
+          } else {
+            ctx.rect(c.x, c.y, c.width, c.height);
+          }
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.shadowBlur = 0;
+        ctx.shadowColor = 'transparent';
+
+        // 4. Draw Ghosty sprite
+        if (Asset_Loader.ghostyImage) {
+          ctx.drawImage(Asset_Loader.ghostyImage, ghosty.x, ghosty.y, ghosty.width, ghosty.height);
+        }
+
+        // 5. Score bar
+        ctx.fillStyle = '#2a3a4a';
+        ctx.fillRect(0, gY, canvasW, scoreBarH);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 18px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(
+          `Score: ${Score_Manager.score} | High: ${Score_Manager.highScore}`,
+          canvasW / 2,
+          gY + scoreBarH / 2
+        );
+        ctx.textBaseline = 'alphabetic';
+
+        // 6. Overlays
+        if (state === 'START') {
+          ctx.fillStyle = 'rgba(0,0,0,0.45)';
+          ctx.fillRect(0, 0, canvasW, canvasH);
+          const cx = canvasW / 2;
+          const cy = canvasH / 2;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#ffe066';
+          ctx.font = 'bold 48px monospace';
+          ctx.fillText('FLAPPY KIRO', cx, cy - 16);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '20px monospace';
+          ctx.fillText('Press Space, click, or tap to start', cx, cy + 32);
+        } else if (state === 'GAME_OVER') {
+          ctx.fillStyle = 'rgba(0,0,0,0.55)';
+          ctx.fillRect(0, 0, canvasW, canvasH);
+          const cx = canvasW / 2;
+          const cy = canvasH / 2 - 54;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#ff6b6b';
+          ctx.font = 'bold 48px monospace';
+          ctx.fillText('GAME OVER', cx, cy);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 28px monospace';
+          ctx.fillText(`Score: ${Score_Manager.score}`, cx, cy + 36);
+          ctx.fillStyle = '#ffe066';
+          ctx.font = '20px monospace';
+          ctx.fillText(`Best: ${Score_Manager.highScore}`, cx, cy + 72);
+          ctx.fillStyle = '#cccccc';
+          ctx.font = '18px monospace';
+          ctx.fillText('Press Space, click, or tap to restart', cx, cy + 108);
+        } else if (state === 'LOADING' && GameState.loadError) {
+          ctx.fillStyle = 'rgba(0,0,0,0.7)';
+          ctx.fillRect(0, 0, canvasW, canvasH);
+          ctx.fillStyle = '#ff6b6b';
+          ctx.font = 'bold 20px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(GameState.loadError, canvasW / 2, canvasH / 2);
+        }
+      },
+    };
+
+    // ─── Game Loop ────────────────────────────────────────────────────────────────
+    function loop(timestamp) {
+      // Compute delta time in seconds
+      let delta = 0;
+      if (GameState.prevTimestamp !== null) {
+        delta = (timestamp - GameState.prevTimestamp) / 1000;
+        if (delta > 0.1) delta = 0.1;
+      }
+      GameState.prevTimestamp = timestamp;
+
+      if (GameState.state === 'PLAYING') {
+        Physics_Engine.update(delta);
+        // Handle game-over triggered by physics
+        if (GameState.gameOverTriggered) {
+          GameState.gameOverTriggered = false;
+          playSound(Asset_Loader.gameOverSound);
+          Score_Manager.persist();
+        }
+        Score_Manager.update();
+      }
+
+      Renderer.draw();
+      requestAnimationFrame(loop);
+    }
+
     // ─── Boot ─────────────────────────────────────────────────────────────────
     async function boot() {
       // Load CONFIG from game-config.json
@@ -445,6 +638,9 @@
 
       // Set canvas dimensions now that CONFIG is available
       initCanvas();
+
+      // Pre-render offscreen background canvas (tasks 10.1)
+      initBackground();
 
       // Set ghosty dimensions from CONFIG
       GameState.ghosty.width  = CONFIG.ghosty.width;
@@ -477,21 +673,16 @@
         return;
       }
 
-      // Assets loaded — hand off to game components (added in later tasks)
+      // Assets loaded — initialise components and start game
+      Score_Manager.init();
+      Input_Handler.init();
       GameState.state = 'START';
 
-      // Placeholder: draw a simple start screen until Renderer is implemented
-      ctx.fillStyle = '#b8dce8';
-      ctx.fillRect(0, 0, canvasW, canvasH);
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      ctx.fillRect(0, 0, canvasW, canvasH);
-      ctx.fillStyle = '#ffe066';
-      ctx.font = 'bold 48px monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText('FLAPPY KIRO', canvasW / 2, canvasH / 2 - 16);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '20px monospace';
-      ctx.fillText('Press Space, click, or tap to start', canvasW / 2, canvasH / 2 + 32);
+      // Draw initial start screen via Renderer
+      Renderer.draw();
+
+      // Start the game loop
+      requestAnimationFrame(loop);
     }
 
     boot();
